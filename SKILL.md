@@ -12,7 +12,7 @@ description: >-
 ## 1. Authentication on Personal Gmail (`@gmail.com`)
 - `Session.getActiveUser().getEmail()` returns blank for non-owners when a Web App is deployed under a personal `@gmail.com` account with `Execute as: Me` / `Access: Anyone`.
 - Implement a **Username + Password** login screen backed by a users tab (e.g., `Users_RBAC`, formatting the hash column as `@` plain text):
-  - **Password hashing:** Never store plaintext or unsalted SHA-256 hashes. Generate a **per-user random salt** (`Utilities.getUuid()`) and derive the hash with **iterated HMAC-SHA256** (e.g., 10,000+ rounds via `Utilities.computeHmacSha256Signature`), stored as `v2:<salt>:<hex_hash>`. Verify with a constant-time comparison.
+  - **Password hashing:** Never store plaintext or unsalted SHA-256 hashes. Generate a **per-user random salt** (`Utilities.getUuid()`) and derive the hash with **iterated HMAC-SHA256** (stored as `v2:<salt>:<hex_hash>`), verifying with a constant-time comparison. Because `Utilities.computeHmacSha256Signature` crosses the Apps Script Java bridge per call, benchmark your iteration count in Apps Script to target ~200–500ms per login (typically 1,000–5,000 rounds via `Utilities`, or 10,000+ rounds if using a pure-JS PBKDF2-SHA256 implementation).
   - **Failed-login rate limiting:** Track consecutive failed attempts per username in `CacheService.getScriptCache()` (e.g., lock out login attempts for 15 minutes after 5 consecutive failures) and clear the counter on successful login.
   - **Session tokens:** On login, issue a random session token stored in `CacheService.getScriptCache()` and save only `{ email, token }` in `sessionStorage` (never passwords). Re-verify role permissions server-side on **every** `google.script.run` endpoint.
 - Because `CacheService` has a hard 6-hour TTL, detect `"Session expired"` errors in `runServer()` and open a **graceful quick re-auth sub-modal** on top of the current view so users re-authenticate without losing open modal/form state.
@@ -50,7 +50,7 @@ description: >-
   node scripts/qa_check.js /path/to/gas-project
   ```
   It verifies:
-  1. `vm.Script` syntax check on all `.gs` files and inline `<script>` blocks *(never `node -c` on `.gs` under Node v26+)*.
+  1. `vm.Script` syntax check on all `.gs`/`.js` server files (including `src/` subfolders) and inline `<script>` blocks with GAS `<?= ... ?>` scriptlets neutralized *(never `node -c` on `.gs` under Node v26+)*.
   2. **100% client `api*` → server function parity** (`missingRpc: []`).
-  3. **100% internal server helper `*_(` parity** across all `.gs` files (`missingHelpers: []`) — prevents runtime `ReferenceError` on misspelled helpers.
-  4. **Zero forbidden GAS calls** (`window.confirm`, `window.prompt`, `window.open`) and warns on unescaped data variables in `onclick="..."`.
+  3. **100% internal server helper `*_(` parity** across all server files (`missingHelpers: []`, supporting both `function` and arrow-function helpers while ignoring comments) — prevents runtime `ReferenceError` on misspelled helpers.
+  4. **Zero forbidden GAS calls** (bare or `window.` `confirm`/`prompt`/`open`, without flagging object methods like `modal.open()`) and warns on unescaped data variables in `onclick="..."`.
