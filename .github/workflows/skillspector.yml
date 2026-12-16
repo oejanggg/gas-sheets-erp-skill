@@ -1,0 +1,20 @@
+name: SkillSpector Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  skillspector:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install NVIDIA SkillSpector
+        run: pip install git+https://github.com/NVIDIA/SkillSpector.git
+      - name: Scan skill with SkillSpector
+        run: skillspector scan . --fail-on medium
