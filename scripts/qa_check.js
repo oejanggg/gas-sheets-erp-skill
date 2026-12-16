@@ -32,18 +32,187 @@ function walkFiles(dir, baseDir, out = []) {
   return out;
 }
 
+const REGEX_PREV_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete',
+  'new', 'else', 'do', 'yield', 'await'
+]);
+
+function stripJs(src, stripStrings) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  let lastToken = '';
+  const tplBraceStack = [];
+
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    // Resume template literal after closing '}' of ${...}
+    if (ch === '}' && tplBraceStack.length && tplBraceStack[tplBraceStack.length - 1] === 0) {
+      tplBraceStack.pop();
+      out += stripStrings ? ' ' : '}';
+      i++;
+      while (i < n) {
+        if (src[i] === '\\') {
+          out += stripStrings ? ' ' : src.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        if (src[i] === '$' && src[i + 1] === '{') {
+          tplBraceStack.push(0);
+          out += stripStrings ? ' ' : '${';
+          lastToken = '{';
+          i += 2;
+          break;
+        }
+        if (src[i] === '`') {
+          out += stripStrings ? ' ' : '`';
+          lastToken = '`';
+          i++;
+          break;
+        }
+        out += src[i] === '\n' ? '\n' : (stripStrings ? ' ' : src[i]);
+        i++;
+      }
+      continue;
+    }
+
+    // Line comment
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < n && src[i] !== '\n') i++;
+      out += ' ';
+      continue;
+    }
+
+    // Block comment
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+      out += ' ';
+      continue;
+    }
+
+    // Single or double quoted string
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let buf = ch;
+      i++;
+      while (i < n) {
+        if (src[i] === '\\') {
+          buf += src.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        buf += src[i];
+        if (src[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out += stripStrings ? ' ' : buf;
+      lastToken = quote;
+      continue;
+    }
+
+    // Template literal (preserve ${...} expressions as live code)
+    if (ch === '`') {
+      out += stripStrings ? ' ' : '`';
+      i++;
+      while (i < n) {
+        if (src[i] === '\\') {
+          out += stripStrings ? ' ' : src.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        if (src[i] === '$' && src[i + 1] === '{') {
+          tplBraceStack.push(0);
+          out += stripStrings ? ' ' : '${';
+          lastToken = '{';
+          i += 2;
+          break;
+        }
+        if (src[i] === '`') {
+          out += stripStrings ? ' ' : '`';
+          lastToken = '`';
+          i++;
+          break;
+        }
+        out += src[i] === '\n' ? '\n' : (stripStrings ? ' ' : src[i]);
+        i++;
+      }
+      continue;
+    }
+
+    // Regex literal vs division operator
+    if (ch === '/') {
+      const canBeRegex =
+        lastToken === '' ||
+        '([,=:!&|?{};~+-*%^<>'.includes(lastToken) ||
+        REGEX_PREV_KEYWORDS.has(lastToken);
+      if (canBeRegex) {
+        let buf = '/';
+        let inClass = false;
+        i++;
+        while (i < n) {
+          if (src[i] === '\\') {
+            buf += src.slice(i, i + 2);
+            i += 2;
+            continue;
+          }
+          if (src[i] === '[') inClass = true;
+          else if (src[i] === ']') inClass = false;
+          else if (src[i] === '/' && !inClass) {
+            buf += '/';
+            i++;
+            while (i < n && /[a-z]/i.test(src[i])) {
+              buf += src[i++];
+            }
+            break;
+          } else if (src[i] === '\n') {
+            break;
+          }
+          buf += src[i++];
+        }
+        out += stripStrings ? ' ' : buf;
+        lastToken = '/';
+        continue;
+      }
+    }
+
+    // Track brace nesting inside template literal ${...}
+    if (ch === '{' && tplBraceStack.length) tplBraceStack[tplBraceStack.length - 1]++;
+    else if (ch === '}' && tplBraceStack.length) tplBraceStack[tplBraceStack.length - 1]--;
+
+    // Identifier token tracking (for keyword detection before regex literals)
+    if (/[A-Za-z_$]/.test(ch)) {
+      let start = i;
+      while (i < n && /[A-Za-z0-9_$]/.test(src[i])) i++;
+      const word = src.slice(start, i);
+      out += word;
+      lastToken = word;
+      continue;
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) lastToken = ch;
+    i++;
+  }
+  return out;
+}
+
 function stripComments(src) {
-  return src.replace(
-    /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (m, str) => (str ? str : ' ')
-  );
+  return stripJs(src, false);
 }
 
 function stripCommentsAndStrings(src) {
-  return src.replace(
-    /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    ' '
-  );
+  return stripJs(src, true);
 }
 
 function neutralizeGasScriptlets(js) {

@@ -12,7 +12,7 @@ AI Agent Skill and pre-deploy QA script for building, hardening, and deploying *
   - **GAS Iframe Sandbox UI Patterns:** Safe HTML/Tailwind modals (zero `window.confirm/prompt/open`), `escJs` hardening, sticky `.data-table` headers, direct base64 A5/A4 PDF streaming via PDF.js `<canvas>`, and clipboard fallbacks.
   - **Performance, Concurrency & Reliability:** Single batched bootstrap, `LockService` writes, `CacheService` invalidation, instant local `DB` patching, client RPC timeouts, `requestId` idempotency, user-scoped `localStorage` draft recovery, and non-destructive federated external sheet patterns (e.g., `assets` + `overrides` + `erp_additions`).
   - **Safe Drive PDF Replacement:** Create the new PDF and save its URL first, then trash only the previous file ID recorded on that row.
-- **`scripts/qa_check.js`** — Zero-dependency Node.js pre-deploy QA gate validating `.gs` + inline `<script>` syntax, 100% client `api*` → server RPC parity, 100% internal server helper `*_(` parity, and zero forbidden GAS iframe calls.
+- **`scripts/qa_check.js`** — Zero-dependency Node.js pre-deploy QA gate validating `.gs`/`.js` + inline `<script>` syntax, client `api*` → server RPC parity, internal server helper `*_(` parity, and forbidden GAS iframe calls. The QA script is a heuristic check: a passing result doesn't guarantee the code is error-free.
 
 ## Installation
 

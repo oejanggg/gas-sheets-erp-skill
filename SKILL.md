@@ -51,6 +51,6 @@ description: >-
   ```
   It verifies:
   1. `vm.Script` syntax check on all `.gs`/`.js` server files (including `src/` subfolders) and inline `<script>` blocks with GAS `<?= ... ?>` scriptlets neutralized *(never `node -c` on `.gs` under Node v26+)*.
-  2. **100% client `api*` → server function parity** (`missingRpc: []`).
-  3. **100% internal server helper `*_(` parity** across all server files (`missingHelpers: []`, supporting both `function` and arrow-function helpers while ignoring comments) — prevents runtime `ReferenceError` on misspelled helpers.
+  2. **Client `api*` → server function parity** (`missingRpc: []`).
+  3. **Internal server helper `*_(` parity** across all server files (`missingHelpers: []`, supporting both `function` and arrow-function helpers while ignoring comments) — prevents runtime `ReferenceError` on misspelled helpers.
   4. **Zero forbidden GAS calls** (bare or `window.` `confirm`/`prompt`/`open`, without flagging object methods like `modal.open()`) and warns on unescaped data variables in `onclick="..."`.
