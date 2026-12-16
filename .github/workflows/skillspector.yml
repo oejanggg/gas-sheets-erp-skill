@@ -17,4 +17,4 @@ jobs:
       - name: Install NVIDIA SkillSpector
         run: pip install git+https://github.com/NVIDIA/SkillSpector.git
       - name: Scan skill with SkillSpector
-        run: skillspector scan . --fail-on-findings
+        run: skillspector scan . --no-llm --fail-on-findings

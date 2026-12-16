@@ -36,4 +36,4 @@ node scripts/qa_check.js /path/to/your-gas-project
 ```
 
 ## Security Scanning
-Every push and pull request is scanned by [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) via GitHub Actions (`.github/workflows/skillspector.yml`). This repository contains no credentials, API keys, spreadsheet IDs, or private business data; the only executable file is the read-only local static checker `scripts/qa_check.js`.
+Every push and pull request is scanned with [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) static analysis (`--no-llm --fail-on-findings`) via GitHub Actions (`.github/workflows/skillspector.yml`). This repository contains no credentials, API keys, spreadsheet IDs, or private business data; the only executable file is the read-only local static checker `scripts/qa_check.js`.
