@@ -11,7 +11,10 @@ description: >-
 
 ## 1. Authentication on Personal Gmail (`@gmail.com`)
 - `Session.getActiveUser().getEmail()` returns blank for non-owners when a Web App is deployed under a personal `@gmail.com` account with `Execute as: Me` / `Access: Anyone`.
-- Implement a **Username + SHA-256 Hashed Password** login screen backed by a `Users_RBAC` tab (format password/hash column as `@` text). On login, issue a random **session token** stored in `CacheService.getScriptCache()` and save only `{ email, token }` in `sessionStorage` (never plaintext passwords). Re-verify role permissions server-side on **every** `google.script.run` endpoint.
+- Implement a **Username + Password** login screen backed by a users tab (e.g., `Users_RBAC`, formatting the hash column as `@` plain text):
+  - **Password hashing:** Never store plaintext or unsalted SHA-256 hashes. Generate a **per-user random salt** (`Utilities.getUuid()`) and derive the hash with **iterated HMAC-SHA256** (e.g., 10,000+ rounds via `Utilities.computeHmacSha256Signature`), stored as `v2:<salt>:<hex_hash>`. Verify with a constant-time comparison.
+  - **Failed-login rate limiting:** Track consecutive failed attempts per username in `CacheService.getScriptCache()` (e.g., lock out login attempts for 15 minutes after 5 consecutive failures) and clear the counter on successful login.
+  - **Session tokens:** On login, issue a random session token stored in `CacheService.getScriptCache()` and save only `{ email, token }` in `sessionStorage` (never passwords). Re-verify role permissions server-side on **every** `google.script.run` endpoint.
 - Because `CacheService` has a hard 6-hour TTL, detect `"Session expired"` errors in `runServer()` and open a **graceful quick re-auth sub-modal** on top of the current view so users re-authenticate without losing open modal/form state.
 
 ## 2. GAS Iframe Sandbox Rules (Frontend)
@@ -24,26 +27,30 @@ description: >-
 
 ## 3. Speed & Concurrency
 - **Single Batched Bootstrap:** Consolidate initial reads into one `getAppBootstrapData()` call using bulk `getDataRange().getValues()` (zero cell-by-cell `getRange()` loops).
-- **Cache + Immediate Invalidation:** Cache reference tabs (`Config`, `Clients`, `Vendors`, `Users`) in `CacheService.getScriptCache()` (120s TTL) and call `invalidateAppCache_()` inside **every** write endpoint.
+- **Cache + Immediate Invalidation:** Cache reference tabs (e.g., `Config`, `Clients`, `Vendors`, `Users`) in `CacheService.getScriptCache()` (120s TTL) and call `invalidateAppCache_()` inside **every** write endpoint.
 - **LockService Writes:** Wrap every mutating endpoint in `LockService.getScriptLock().waitLock(15000)` with `try/finally releaseLock()`.
 - **Decoupled Async PDFs & Fast Batch Entry:** Return saved row objects directly from simple single-row save/edit endpoints to patch client `DB` memory in ~0.4s without reloading all tabs. For repetitive forms, add **"Save & Add Another"** (with an inline `"✓ N saved this session"` counter) and Excel-style `Enter`-key vertical cell navigation inside tabular modals.
 - **Flaky-Network Guards:** Wrap `google.script.run` in a client timeout (25s standard / 45s PDF/upload/bootstrap), attach a client `requestId` to batch/create mutations checked via `CacheService` (10-minute idempotency TTL), and auto-save large form drafts in user-scoped `localStorage` (24h TTL).
-- **Non-Destructive Federated External Sheets:** When reading from an externally synced workbook (e.g., `assets`), **never** write ERP edits back into the synced tab — write edits/stock deltas to `overrides` and new ERP-created items to `erp_additions`, merged at read time.
+- **Non-Destructive Federated External Sheets:** When reading from an externally synced workbook, **never** write app edits back into the externally synced tab (e.g., a read-only `assets` tab). Instead, write edits/stock deltas to a separate override tab (e.g., `overrides`) and app-created records to a separate additions tab (e.g., `erp_additions`), merging all three at read time so external syncs never overwrite app edits.
 
-## 4. Prevent Duplicate PDFs in Google Drive
-- Before calling `folder.createFile(blob)` on any PDF generation/regeneration:
-  1. Extract the file ID from the row's existing `PDF_URL` (`/\/d\/([a-zA-Z0-9_-]+)/`) and call `DriveApp.getFileById(id).setTrashed(true)` inside `try/catch`.
-  2. Iterate `folder.getFilesByName(fileName)` and trash every matching file inside `try/catch`.
-- Write the new `pdfFile.getUrl()` back to the row under `LockService` and invalidate cache.
+## 4. Safe PDF Replacement in Google Drive
+- Always create the replacement PDF **first** so a transient Drive error never leaves a row pointing to a trashed file:
+  1. Read the row's previous `PDF_URL` (if any) and extract its Drive file ID (`/\/d\/([a-zA-Z0-9_-]+)/`).
+  2. Call `folder.createFile(blob)` to create the new PDF and write the new `pdfFile.getUrl()` back to the row under `LockService` (plus `invalidateAppCache_()`).
+  3. **Only after** the new URL is saved, trash **only** that previous file ID via `DriveApp.getFileById(oldId).setTrashed(true)` inside `try/catch`. Never trash files by filename match.
 
-## 5. `clasp` Deployment Workflow
+## 5. `clasp` Deployment Workflow & QA Gate
 - **First deployment:** After `clasp create --parentId <SHEET_ID>` and `clasp push --force`, `clasp deploy` cannot trigger Google's one-time OAuth consent for `USER_DEPLOYING` Web Apps (causing a Google Drive *"You need access"* screen). Have the owner authorize once via **Apps Script Editor → Deploy → New deployment → Web app**.
 - **Subsequent updates (preserve URL):** List deployments (`npx @google/clasp deployments`) and redeploy in-place:
   ```bash
   npx @google/clasp push --force && npx @google/clasp deploy -i <EXISTING_DEPLOYMENT_ID> -d "Release notes"
   ```
-- **Mandatory 4-Point Pre-Deploy QA Gate:** Before pushing, run a single Node script that validates:
+- **Mandatory 4-Point Pre-Deploy QA Gate:** Run the bundled [`scripts/qa_check.js`](./scripts/qa_check.js) against your GAS project directory before every push:
+  ```bash
+  node scripts/qa_check.js /path/to/gas-project
+  ```
+  It verifies:
   1. `new Function(...)` syntax on all `.gs` files and inline `<script>` blocks *(never `node -c` on `.gs` under Node v26+)*.
   2. **100% client `api*` → server function parity** (`missingRpc: []`).
   3. **100% internal server helper `*_(` parity** across all `.gs` files (`missingHelpers: []`) — prevents runtime `ReferenceError` on misspelled helpers.
-  4. **Zero forbidden GAS calls** (`window.confirm`, `window.prompt`, `window.open`) and zero unescaped data strings in `onclick="..."`.
+  4. **Zero forbidden GAS calls** (`window.confirm`, `window.prompt`, `window.open`) and warns on unescaped data variables in `onclick="..."`.
