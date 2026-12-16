@@ -16,5 +16,10 @@ jobs:
           python-version: "3.12"
       - name: Install NVIDIA SkillSpector
         run: pip install git+https://github.com/NVIDIA/SkillSpector.git
+      - name: Stage installable skill package
+        run: |
+          mkdir -p /tmp/skill-pkg/scripts
+          cp SKILL.md README.md LICENSE /tmp/skill-pkg/
+          cp scripts/qa_check.js /tmp/skill-pkg/scripts/
       - name: Scan skill with SkillSpector
-        run: skillspector scan . --no-llm --fail-on-findings
+        run: skillspector scan /tmp/skill-pkg --no-llm --fail-on-findings

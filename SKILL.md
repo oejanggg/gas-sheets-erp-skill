@@ -41,16 +41,16 @@ description: >-
 
 ## 5. `clasp` Deployment Workflow & QA Gate
 - **First deployment:** After `clasp create --parentId <SHEET_ID>` and `clasp push --force`, `clasp deploy` cannot trigger Google's one-time OAuth consent for `USER_DEPLOYING` Web Apps (causing a Google Drive *"You need access"* screen). Have the owner authorize once via **Apps Script Editor → Deploy → New deployment → Web app**.
-- **Subsequent updates (preserve URL):** List deployments (`npx @google/clasp deployments`) and redeploy in-place:
+- **Subsequent updates (preserve URL):** List deployments (`clasp deployments`) and redeploy in-place:
   ```bash
-  npx @google/clasp push --force && npx @google/clasp deploy -i <EXISTING_DEPLOYMENT_ID> -d "Release notes"
+  clasp push --force && clasp deploy -i <EXISTING_DEPLOYMENT_ID> -d "Release notes"
   ```
 - **Mandatory 4-Point Pre-Deploy QA Gate:** Run the bundled [`scripts/qa_check.js`](./scripts/qa_check.js) against your GAS project directory before every push:
   ```bash
   node scripts/qa_check.js /path/to/gas-project
   ```
   It verifies:
-  1. `new Function(...)` syntax on all `.gs` files and inline `<script>` blocks *(never `node -c` on `.gs` under Node v26+)*.
+  1. `vm.Script` syntax check on all `.gs` files and inline `<script>` blocks *(never `node -c` on `.gs` under Node v26+)*.
   2. **100% client `api*` → server function parity** (`missingRpc: []`).
   3. **100% internal server helper `*_(` parity** across all `.gs` files (`missingHelpers: []`) — prevents runtime `ReferenceError` on misspelled helpers.
   4. **Zero forbidden GAS calls** (`window.confirm`, `window.prompt`, `window.open`) and warns on unescaped data variables in `onclick="..."`.

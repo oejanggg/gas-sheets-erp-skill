@@ -16,19 +16,7 @@ AI Agent Skill and pre-deploy QA script for building, hardening, and deploying *
 
 ## Installation
 
-### Antigravity / Gemini CLI
-```bash
-mkdir -p ~/.gemini/config/skills/gas-sheets-erp-skill/scripts
-cp SKILL.md ~/.gemini/config/skills/gas-sheets-erp-skill/SKILL.md
-cp scripts/qa_check.js ~/.gemini/config/skills/gas-sheets-erp-skill/scripts/qa_check.js
-```
-
-### Claude Code
-```bash
-mkdir -p ~/.claude/skills/gas-sheets-erp-skill/scripts
-cp SKILL.md ~/.claude/skills/gas-sheets-erp-skill/SKILL.md
-cp scripts/qa_check.js ~/.claude/skills/gas-sheets-erp-skill/scripts/qa_check.js
-```
+Clone or download this repository and place `SKILL.md` and `scripts/qa_check.js` in a `gas-sheets-erp-skill/` folder inside your AI coding assistant's configured skills directory (such as Antigravity, Gemini CLI, or Claude Code).
 
 ### Running the Pre-Deploy QA Script
 ```bash

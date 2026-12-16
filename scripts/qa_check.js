@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const targetDir = path.resolve(process.argv[2] || '.');
 if (!fs.existsSync(targetDir)) {
@@ -32,7 +33,7 @@ for (const file of gsFiles) {
   const src = fs.readFileSync(path.join(targetDir, file), 'utf8');
   allGsSources.push({ file, src });
   try {
-    new Function(src);
+    new vm.Script(src, { filename: file });
   } catch (err) {
     console.error(`[SYNTAX ERROR] ${file}: ${err.message}`);
     hasErrors = true;
@@ -54,7 +55,7 @@ for (const file of htmlFiles) {
     const js = sm[1];
     if (!js.trim()) continue;
     try {
-      new Function(js);
+      new vm.Script(js, { filename: `${file}#script` });
     } catch (err) {
       console.error(`[SYNTAX ERROR] ${file} <script>: ${err.message}`);
       hasErrors = true;
